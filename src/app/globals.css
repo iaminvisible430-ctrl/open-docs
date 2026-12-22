@@ -6,16 +6,27 @@
 @tailwind utilities;
 
 body {
-  background-color: #f0f4f9;
+  background-color: #f4f6fa;
   color: #1f2937;
   font-family: "Inter", "SolaimanLipi", "Hind Siliguri", "Noto Sans Bengali", sans-serif;
+}
+
+.editor-ruler {
+  background-image: repeating-linear-gradient(
+    to right,
+    #cbd5e1 0,
+    #cbd5e1 1px,
+    transparent 1px,
+    transparent 16px
+  );
+  background-position: 0 bottom;
+  background-size: 100% 7px;
+  background-repeat: no-repeat;
 }
 
 .ProseMirror {
   outline: none;
   min-height: 920px;
-  line-height: 1.65;
-  font-size: 15px;
 }
 
 .ProseMirror h1 {
