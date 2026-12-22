@@ -16,6 +16,7 @@ import TableCell from "@tiptap/extension-table-cell";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Placeholder from "@tiptap/extension-placeholder";
+import { MathBlock, MathInline } from "./mathExtension";
 
 export function createEditorExtensions() {
   return [
@@ -38,8 +39,10 @@ export function createEditorExtensions() {
     TableCell,
     TaskList,
     TaskItem.configure({ nested: true }),
+    MathBlock,
+    MathInline,
     Placeholder.configure({
-      placeholder: "Start typing, write বাংলা in SolaimanLipi, or use Markdown shortcuts (#, -, [ ], >)...",
+      placeholder: "Begin writing, use বাংলা in SolaimanLipi, type Markdown (#, -, [ ]), or insert LaTeX math equations...",
     }),
   ];
 }
