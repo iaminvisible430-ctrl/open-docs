@@ -23,6 +23,7 @@ import {
   Link as LinkIcon,
   List,
   ListOrdered,
+  PanelLeft,
   Plug,
   Quote,
   Redo2,
@@ -33,7 +34,6 @@ import {
   Undo2,
 } from "lucide-react";
 import { createEditorExtensions } from "@/lib/editor/extensions";
-import { ALL_FONTS, BENGALI_FONTS, ENGLISH_FONTS } from "@/lib/fonts/registry";
 import { ensureFontLoaded } from "@/lib/fonts/loader";
 import { exportToDocx } from "@/lib/export/toDocx";
 import { exportToHtml } from "@/lib/export/toHtml";
@@ -43,22 +43,32 @@ import { exportToText } from "@/lib/export/toText";
 import { loadLocalDocs, upsertLocalDoc } from "@/lib/storage/localAdapter";
 import { DEFAULT_PAGE_SETTINGS } from "@/lib/storage/types";
 import { countCharacters, countWords } from "@/lib/utils/wordCount";
-import { DocumentRecord } from "@/types/document";
+import { DocumentRecord, PageSize } from "@/types/document";
+import FontPicker from "./FontPicker";
 
 interface Props {
   docId: string;
 }
 
+interface OutlineItem {
+  level: number;
+  text: string;
+}
+
+const TEXT_COLORS = ["#1f2937", "#dc2626", "#2563eb", "#059669", "#7c3aed", "#d97706"];
+
 export default function EditorWorkspace({ docId }: Props) {
   const [title, setTitle] = useState("Untitled Document");
   const [fontFamily, setFontFamily] = useState("Inter");
-  const [fontSearch, setFontSearch] = useState("");
-  const [showFonts, setShowFonts] = useState(false);
+  const [fontSizePx, setFontSizePx] = useState(15);
+  const [lineHeight, setLineHeight] = useState(1.65);
+  const [pageSize, setPageSize] = useState<PageSize>("A4");
+  const [showOutline, setShowOutline] = useState(true);
   const [showExport, setShowExport] = useState(false);
-  const [showMcp, setShowMcp] = useState(false);
   const [showInsert, setShowInsert] = useState<"none" | "shape" | "chart" | "info">("none");
   const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
   const [zoom, setZoom] = useState(100);
+  const [outline, setOutline] = useState<OutlineItem[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
@@ -68,12 +78,22 @@ export default function EditorWorkspace({ docId }: Props) {
     onUpdate: ({ editor: ed }) => {
       setSaveState("saving");
       const html = ed.getHTML();
+
+      // Extract live document outline
+      const headings: OutlineItem[] = [];
+      ed.state.doc.descendants((node) => {
+        if (node.type.name === "heading" && node.textContent.trim()) {
+          headings.push({ level: node.attrs.level, text: node.textContent.trim() });
+        }
+      });
+      setOutline(headings);
+
       const now = new Date().toISOString();
       const record: DocumentRecord = {
         id: docId,
         title,
         contentHtml: html,
-        pageSettings: { ...DEFAULT_PAGE_SETTINGS, fontFamily },
+        pageSettings: { ...DEFAULT_PAGE_SETTINGS, fontFamily, fontSizePx, lineHeight, size: pageSize },
         createdAt: now,
         updatedAt: now,
       };
@@ -83,7 +103,7 @@ export default function EditorWorkspace({ docId }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, contentHtml: html, pageSettings: record.pageSettings }),
       }).catch(() => undefined);
-      setTimeout(() => setSaveState("saved"), 250);
+      setTimeout(() => setSaveState("saved"), 220);
     },
   });
 
@@ -92,8 +112,12 @@ export default function EditorWorkspace({ docId }: Props) {
     const local = loadLocalDocs().find((d) => d.id === docId);
     if (local) {
       setTitle(local.title);
-      setFontFamily(local.pageSettings?.fontFamily || "Inter");
-      ensureFontLoaded(local.pageSettings?.fontFamily || "Inter");
+      const fam = local.pageSettings?.fontFamily || "Inter";
+      setFontFamily(fam);
+      ensureFontLoaded(fam);
+      if (local.pageSettings?.fontSizePx) setFontSizePx(local.pageSettings.fontSizePx);
+      if (local.pageSettings?.lineHeight) setLineHeight(local.pageSettings.lineHeight);
+      if (local.pageSettings?.size) setPageSize(local.pageSettings.size);
       editor.commands.setContent(local.contentHtml, false);
       return;
     }
@@ -102,7 +126,9 @@ export default function EditorWorkspace({ docId }: Props) {
       .then((data) => {
         if (data?.document) {
           setTitle(data.document.title);
-          setFontFamily(data.document.pageSettings?.fontFamily || "Inter");
+          const fam = data.document.pageSettings?.fontFamily || "Inter";
+          setFontFamily(fam);
+          ensureFontLoaded(fam);
           editor.commands.setContent(data.document.contentHtml, false);
         }
       })
@@ -113,24 +139,17 @@ export default function EditorWorkspace({ docId }: Props) {
   const words = useMemo(() => countWords(plainText), [plainText]);
   const chars = useMemo(() => countCharacters(plainText), [plainText]);
 
-  const filteredFonts = useMemo(() => {
-    const q = fontSearch.trim().toLowerCase();
-    if (!q) return ALL_FONTS;
-    return ALL_FONTS.filter((f) => f.label.toLowerCase().includes(q) || f.category.includes(q) || f.script.includes(q));
-  }, [fontSearch]);
-
   function applyFont(family: string) {
     ensureFontLoaded(family);
     setFontFamily(family);
     editor?.chain().focus().setFontFamily(family).run();
-    setShowFonts(false);
   }
 
   function insertShape(kind: "box" | "pill" | "callout" | "banner") {
     const snippets: Record<typeof kind, string> = {
       box: `<div style="border:2px solid #2563eb;border-radius:12px;padding:16px;background:#eff6ff;margin:12px 0;"><strong>Highlight Box</strong><p>Edit this shape content.</p></div>`,
       pill: `<p><span style="display:inline-block;padding:4px 14px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-weight:600;">Badge Label</span></p>`,
-      callout: `<blockquote><strong>Tip:</strong> Key takeaway or Bengali note here.</blockquote>`,
+      callout: `<blockquote><strong>Tip:</strong> Key takeaway or বাংলা note here.</blockquote>`,
       banner: `<div style="padding:18px 22px;border-radius:12px;background:#0f172a;color:#ffffff;margin:12px 0;"><strong>Section Banner</strong><p style="color:#cbd5e1;">Summarize the next section cleanly.</p></div>`,
     };
     editor?.chain().focus().insertContent(snippets[kind]).run();
@@ -153,7 +172,7 @@ export default function EditorWorkspace({ docId }: Props) {
       ?.chain()
       .focus()
       .insertContent(
-        `<table><tr><th>110+ Fonts</th><th>6 Exports</th><th>Zero-OAuth MCP</th></tr><tr><td>English, বাংলা &amp; SolaimanLipi via CDN</td><td>DOCX, PDF, MD, HTML, TXT, JSON</td><td>Connect AI agents directly to /mcp</td></tr></table>`
+        `<table><tr><th>123 Fonts</th><th>6 Exports</th><th>Zero-OAuth MCP</th></tr><tr><td>English, বাংলা &amp; SolaimanLipi via CDN</td><td>DOCX, PDF, MD, HTML, TXT, JSON</td><td>Connect AI agents directly to /mcp</td></tr></table>`
       )
       .run();
     setShowInsert("none");
@@ -170,18 +189,18 @@ export default function EditorWorkspace({ docId }: Props) {
     reader.readAsDataURL(file);
   }
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://your-app.vercel.app";
+  const pageMaxWidth = pageSize === "A4" ? "max-w-[794px]" : pageSize === "Letter" ? "max-w-[816px]" : "max-w-[850px]";
 
   return (
-    <div className="min-h-screen bg-canvas">
-      {/* Top header */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white px-4 py-2.5">
+    <div className="min-h-screen bg-[#eef2f7]">
+      {/* Sticky Top Chrome */}
+      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <Link href="/" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" title="Back to Dashboard">
               <ArrowLeft className="h-5 w-5" />
             </Link>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
               <FileText className="h-4 w-4" />
             </div>
             <div>
@@ -191,22 +210,32 @@ export default function EditorWorkspace({ docId }: Props) {
                 className="w-64 rounded px-1.5 py-0.5 text-sm font-semibold text-slate-900 outline-none focus:bg-slate-100"
               />
               <div className="px-1.5 text-[11px] text-slate-500">
-                {saveState === "saving" ? "Saving..." : "Saved locally & synced"}
+                {saveState === "saving" ? "Saving changes..." : "All changes saved"}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setShowMcp(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+              onClick={() => setShowOutline((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
+                showOutline ? "border-blue-200 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+              title="Toggle Outline Sidebar"
+            >
+              <PanelLeft className="h-3.5 w-3.5" />
+              Outline
+            </button>
+            <Link
+              href="/mcp-hub"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
             >
               <Plug className="h-3.5 w-3.5" />
-              MCP
-            </button>
+              MCP Hub
+            </Link>
             <button
               onClick={() => setShowExport(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-blue-700"
+              className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
             >
               <Download className="h-3.5 w-3.5" />
               Export
@@ -214,46 +243,37 @@ export default function EditorWorkspace({ docId }: Props) {
           </div>
         </div>
 
-        {/* Rich formatting toolbar */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 px-2 py-1.5">
+        {/* Sleek grouped formatting ribbon */}
+        <div className="mt-2 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50 px-2 py-1.5">
           <ToolbarBtn onClick={() => editor?.chain().focus().undo().run()} title="Undo"><Undo2 className="h-4 w-4" /></ToolbarBtn>
           <ToolbarBtn onClick={() => editor?.chain().focus().redo().run()} title="Redo"><Redo2 className="h-4 w-4" /></ToolbarBtn>
           <Divider />
 
-          {/* Font picker */}
-          <div className="relative">
-            <button
-              onClick={() => setShowFonts((v) => !v)}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <span className="max-w-[120px] truncate">{fontFamily}</span>
-              <span className="text-[10px] text-slate-400">({ALL_FONTS.length})</span>
-            </button>
-            {showFonts && (
-              <div className="absolute left-0 top-9 z-40 w-72 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
-                <input
-                  value={fontSearch}
-                  onChange={(e) => setFontSearch(e.target.value)}
-                  placeholder={`Search ${ENGLISH_FONTS.length} EN + ${BENGALI_FONTS.length} BN fonts...`}
-                  className="mb-2 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
-                />
-                <div className="max-h-72 overflow-y-auto">
-                  {filteredFonts.map((f) => (
-                    <button
-                      key={f.family}
-                      onMouseEnter={() => ensureFontLoaded(f.family)}
-                      onClick={() => applyFont(f.family)}
-                      style={{ fontFamily: `'${f.family}', sans-serif` }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-blue-50"
-                    >
-                      <span>{f.label}</span>
-                      <span className="text-[10px] uppercase text-slate-400">{f.script === "bengali" ? "BN" : f.category}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Exact live-preview Font Picker */}
+          <FontPicker value={fontFamily} onChange={applyFont} />
+
+          <select
+            value={fontSizePx}
+            onChange={(e) => setFontSizePx(Number(e.target.value))}
+            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 outline-none"
+            title="Base font size"
+          >
+            {[12, 13, 14, 15, 16, 18, 20, 24].map((sz) => (
+              <option key={sz} value={sz}>{sz}px</option>
+            ))}
+          </select>
+
+          <select
+            value={lineHeight}
+            onChange={(e) => setLineHeight(Number(e.target.value))}
+            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 outline-none"
+            title="Line height"
+          >
+            <option value={1.2}>1.2×</option>
+            <option value={1.5}>1.5×</option>
+            <option value={1.65}>1.65×</option>
+            <option value={2.0}>2.0×</option>
+          </select>
           <Divider />
 
           <ToolbarBtn onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()} title="Heading 1"><Heading1 className="h-4 w-4" /></ToolbarBtn>
@@ -263,6 +283,19 @@ export default function EditorWorkspace({ docId }: Props) {
           <ToolbarBtn onClick={() => editor?.chain().focus().toggleUnderline().run()} title="Underline"><UnderlineIcon className="h-4 w-4" /></ToolbarBtn>
           <ToolbarBtn onClick={() => editor?.chain().focus().toggleStrike().run()} title="Strikethrough"><Strikethrough className="h-4 w-4" /></ToolbarBtn>
           <ToolbarBtn onClick={() => editor?.chain().focus().toggleHighlight({ color: "#fef08a" }).run()} title="Highlight"><Highlighter className="h-4 w-4" /></ToolbarBtn>
+
+          <div className="flex items-center gap-1 px-1">
+            {TEXT_COLORS.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => editor?.chain().focus().setColor(hex).run()}
+                style={{ backgroundColor: hex }}
+                className="h-4 w-4 rounded-full border border-white shadow-sm transition hover:scale-110"
+                title={`Text color ${hex}`}
+              />
+            ))}
+          </div>
           <Divider />
 
           <ToolbarBtn onClick={() => editor?.chain().focus().setTextAlign("left").run()} title="Align left"><AlignLeft className="h-4 w-4" /></ToolbarBtn>
@@ -298,7 +331,7 @@ export default function EditorWorkspace({ docId }: Props) {
           <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs">
             {showInsert === "shape" && (
               <>
-                <span className="font-medium text-blue-900">Insert Shape:</span>
+                <span className="font-semibold text-blue-900">Shapes:</span>
                 <button onClick={() => insertShape("box")} className="rounded-lg bg-white px-2.5 py-1 shadow-sm hover:bg-blue-100">Highlight Box</button>
                 <button onClick={() => insertShape("pill")} className="rounded-lg bg-white px-2.5 py-1 shadow-sm hover:bg-blue-100">Badge Pill</button>
                 <button onClick={() => insertShape("callout")} className="rounded-lg bg-white px-2.5 py-1 shadow-sm hover:bg-blue-100">Callout</button>
@@ -307,13 +340,13 @@ export default function EditorWorkspace({ docId }: Props) {
             )}
             {showInsert === "chart" && (
               <>
-                <span className="font-medium text-blue-900">Insert Chart:</span>
+                <span className="font-semibold text-blue-900">Charts:</span>
                 <button onClick={insertChartTable} className="rounded-lg bg-white px-2.5 py-1 shadow-sm hover:bg-blue-100">Progress Bar Table</button>
               </>
             )}
             {showInsert === "info" && (
               <>
-                <span className="font-medium text-blue-900">Insert Infographic:</span>
+                <span className="font-semibold text-blue-900">Infographics:</span>
                 <button onClick={insertInfographic} className="rounded-lg bg-white px-2.5 py-1 shadow-sm hover:bg-blue-100">3-Column KPI Grid</button>
               </>
             )}
@@ -321,33 +354,81 @@ export default function EditorWorkspace({ docId }: Props) {
         )}
       </header>
 
-      {/* Paginated paper canvas */}
-      <main className="mx-auto flex justify-center px-4 py-8">
-        <div
-          style={{
-            transform: `scale(${zoom / 100})`,
-            transformOrigin: "top center",
-            fontFamily: `'${fontFamily}', 'SolaimanLipi', 'Hind Siliguri', sans-serif`,
-          }}
-          className="print-paper w-full max-w-[816px] rounded-xl border border-slate-200 bg-white px-14 py-12 shadow-paper"
-        >
-          <EditorContent editor={editor} />
-        </div>
-      </main>
+      {/* Main layout: Outline Sidebar + Paginated Paper */}
+      <div className="flex">
+        {showOutline && (
+          <aside className="no-print hidden w-60 shrink-0 border-r border-slate-200 bg-white/80 p-4 md:block">
+            <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Document Outline</div>
+            {outline.length === 0 ? (
+              <p className="text-xs text-slate-400">Headings (H1–H3) appear here automatically.</p>
+            ) : (
+              <ul className="space-y-1.5 text-xs">
+                {outline.map((h, i) => (
+                  <li
+                    key={i}
+                    style={{ paddingLeft: `${(h.level - 1) * 10}px` }}
+                    className="truncate text-slate-600 hover:text-blue-600"
+                  >
+                    {h.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="mt-8 border-t border-slate-200 pt-4">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Page Size</div>
+              <div className="flex gap-1">
+                {(["A4", "Letter", "Legal"] as PageSize[]).map((sz) => (
+                  <button
+                    key={sz}
+                    onClick={() => setPageSize(sz)}
+                    className={`flex-1 rounded-lg py-1 text-[11px] font-medium ${
+                      pageSize === sz ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </aside>
+        )}
+
+        <main className="flex-1 px-4 pb-16 pt-4">
+          {/* Sleek top ruler bar */}
+          <div className={`no-print mx-auto mb-3 h-5 ${pageMaxWidth} rounded-md border border-slate-200 bg-white/90 px-4 editor-ruler`} />
+
+          {/* Paper Canvas */}
+          <div
+            style={{
+              transform: `scale(${zoom / 100})`,
+              transformOrigin: "top center",
+              fontFamily: `'${fontFamily}', 'SolaimanLipi', 'Hind Siliguri', sans-serif`,
+              fontSize: `${fontSizePx}px`,
+              lineHeight,
+            }}
+            className={`print-paper mx-auto w-full ${pageMaxWidth} rounded-xl border border-slate-200/90 bg-white px-14 py-12 shadow-paper`}
+          >
+            <EditorContent editor={editor} />
+          </div>
+        </main>
+      </div>
 
       {/* Footer status bar */}
       <footer className="no-print fixed bottom-0 left-0 right-0 flex items-center justify-between border-t border-slate-200 bg-white/95 px-5 py-1.5 text-xs text-slate-500 backdrop-blur">
-        <div>
-          {words} words · {chars} chars · Font: <span className="font-medium text-slate-700">{fontFamily}</span>
+        <div className="flex items-center gap-3">
+          <span>{words} words · {chars} chars</span>
+          <span className="hidden sm:inline">· Page: <strong>{pageSize}</strong></span>
+          <span>· Font: <strong style={{ fontFamily: `'${fontFamily}', sans-serif` }} className="text-slate-800">{fontFamily}</strong></span>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => setZoom((z) => Math.max(70, z - 10))} className="rounded px-2 py-0.5 hover:bg-slate-100">−</button>
-          <span>{zoom}%</span>
+          <span className="w-10 text-center font-medium">{zoom}%</span>
           <button onClick={() => setZoom((z) => Math.min(150, z + 10))} className="rounded px-2 py-0.5 hover:bg-slate-100">+</button>
         </div>
       </footer>
 
-      {/* Export modal */}
+      {/* Export Modal */}
       {showExport && (
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
@@ -376,23 +457,6 @@ export default function EditorWorkspace({ docId }: Props) {
             </div>
             <div className="mt-5 flex justify-end">
               <button onClick={() => setShowExport(false)} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white">Close</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MCP modal */}
-      {showMcp && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-semibold text-slate-900">Zero-Auth Remote MCP Endpoint</h3>
-            <p className="mt-1 text-xs text-slate-500">Accessible by any AI agent without OAuth.</p>
-            <pre className="mt-4 overflow-x-auto rounded-xl bg-slate-950 p-4 text-xs text-emerald-300">
-{JSON.stringify({ mcpServers: { "open-docs": { url: `${origin}/mcp`, transport: "http" } } }, null, 2)}
-            </pre>
-            <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => navigator.clipboard?.writeText(`${origin}/mcp`)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">Copy URL</button>
-              <button onClick={() => setShowMcp(false)} className="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-medium text-white">Close</button>
             </div>
           </div>
         </div>
