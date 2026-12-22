@@ -63,16 +63,27 @@ export default function DashboardClient() {
     const local = loadLocalDocs();
     if (local.length > 0) {
       setDocs(local);
-    } else {
-      fetch("/api/documents")
-        .then((r) => r.json())
-        .then((data) => {
-          const list = (data.documents || []) as DocumentRecord[];
-          list.forEach(upsertLocalDoc);
-          setDocs(list);
-        })
-        .catch(() => setDocs([]));
     }
+    // Always sync & merge server documents (so docs created via /mcp appear immediately)
+    fetch("/api/documents", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data?.documents) return;
+        const remoteList = data.documents as DocumentRecord[];
+        const mergedMap = new Map<string, DocumentRecord>();
+        for (const d of local) mergedMap.set(d.id, d);
+        for (const d of remoteList) {
+          const existing = mergedMap.get(d.id);
+          if (!existing || d.updatedAt >= existing.updatedAt) {
+            mergedMap.set(d.id, d);
+            upsertLocalDoc(d);
+          }
+        }
+        setDocs(Array.from(mergedMap.values()));
+      })
+      .catch(() => {
+        if (local.length === 0) setDocs([]);
+      });
   }, []);
 
   function handleCreate(title: string, html: string) {
@@ -118,76 +129,74 @@ export default function DashboardClient() {
   }, [docs, query, sortBy]);
 
   return (
-    <div className="flex min-h-screen bg-[#f4f6fa]">
-      {/* Left sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white p-5 lg:flex">
+    <div className="flex min-h-screen bg-[#f4f5f7]">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white p-5 lg:flex">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-md">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-white">
             <FileText className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-base font-bold tracking-tight text-slate-900">OpenDocs</div>
-            <div className="text-[11px] text-slate-500">Pro Writing Studio</div>
+            <div className="text-base font-semibold tracking-tight text-zinc-900">OpenDocs</div>
+            <div className="text-[11px] text-zinc-500">Document Studio</div>
           </div>
         </div>
 
         <button
           onClick={() => handleCreate("Untitled Document", "<p></p>")}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-800"
         >
           <FilePlus2 className="h-4 w-4" />
           New Document
         </button>
 
         <nav className="mt-6 space-y-1 text-sm">
-          <Link href="/" className="flex items-center gap-2.5 rounded-xl bg-blue-50 px-3 py-2 font-medium text-blue-700">
+          <Link href="/" className="flex items-center gap-2.5 rounded-lg bg-zinc-100 px-3 py-2 font-medium text-zinc-900">
             <FolderOpen className="h-4 w-4" />
             All Documents
           </Link>
-          <Link href="/mcp-hub" className="flex items-center justify-between rounded-xl px-3 py-2 font-medium text-slate-600 hover:bg-slate-100">
+          <Link href="/mcp-hub" className="flex items-center justify-between rounded-lg px-3 py-2 font-medium text-zinc-600 hover:bg-zinc-100">
             <span className="flex items-center gap-2.5">
               <Plug className="h-4 w-4 text-emerald-600" />
               MCP Hub
             </span>
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">LIVE</span>
+            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">PKCE</span>
           </Link>
         </nav>
 
-        <div className="mt-auto rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-          <div className="font-semibold text-slate-800">Zero-OAuth MCP</div>
-          <p className="mt-1 leading-relaxed text-slate-500">
-            Connect any AI agent to <code className="rounded bg-white px-1 py-0.5">/mcp</code> with no sign-in required.
+        <div className="mt-auto rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-600">
+          <div className="font-semibold text-zinc-900">OAuth 2.0 + PKCE</div>
+          <p className="mt-1 leading-relaxed text-zinc-500">
+            Connect Gemini Custom MCP to <code className="rounded bg-white px-1 py-0.5 border border-zinc-200">/mcp</code>.
           </p>
-          <Link href="/mcp-hub" className="mt-3 inline-block font-semibold text-blue-600 hover:underline">
-            Open MCP Tester →
+          <Link href="/mcp-hub" className="mt-3 inline-block font-medium text-blue-600 hover:underline">
+            Open MCP Hub →
           </Link>
         </div>
       </aside>
 
-      {/* Main workspace */}
       <div className="flex-1">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-6 py-3 backdrop-blur">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 bg-white/95 px-6 py-3 backdrop-blur">
           <div className="relative flex-1 max-w-lg">
-            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search documents, reports, বাংলা notes..."
-              className="w-full rounded-full border border-slate-200 bg-slate-100 py-2 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:bg-white"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 pl-10 pr-4 text-sm outline-none transition focus:border-blue-600 focus:bg-white"
             />
           </div>
 
           <div className="flex items-center gap-2">
             <Link
               href="/mcp-hub"
-              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
             >
-              <Plug className="h-3.5 w-3.5" />
+              <Plug className="h-3.5 w-3.5 text-emerald-600" />
               MCP Hub
             </Link>
             <button
               onClick={() => handleCreate("Untitled Document", "<p></p>")}
-              className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 lg:hidden"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 lg:hidden"
             >
               <FilePlus2 className="h-3.5 w-3.5" />
               New
@@ -196,80 +205,73 @@ export default function DashboardClient() {
         </header>
 
         <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
-          {/* Stats strip */}
           <section className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+            <div className="rounded-xl border border-zinc-200 bg-white p-5">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
                 <span>Documents</span>
-                <FileText className="h-4 w-4 text-blue-600" />
+                <FileText className="h-4 w-4 text-zinc-400" />
               </div>
-              <div className="mt-2 text-2xl font-bold text-slate-900">{docs.length}</div>
+              <div className="mt-2 text-2xl font-semibold text-zinc-900">{docs.length}</div>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+            <div className="rounded-xl border border-zinc-200 bg-white p-5">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
                 <span>Total Words (EN + BN)</span>
-                <Sparkles className="h-4 w-4 text-indigo-600" />
+                <Sparkles className="h-4 w-4 text-zinc-400" />
               </div>
-              <div className="mt-2 text-2xl font-bold text-slate-900">{totalWords.toLocaleString()}</div>
+              <div className="mt-2 text-2xl font-semibold text-zinc-900">{totalWords.toLocaleString()}</div>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+            <div className="rounded-xl border border-zinc-200 bg-white p-5">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
                 <span>Loaded Font Registry</span>
-                <Type className="h-4 w-4 text-emerald-600" />
+                <Type className="h-4 w-4 text-zinc-400" />
               </div>
-              <div className="mt-2 text-2xl font-bold text-slate-900">{ALL_FONTS.length} Fonts</div>
+              <div className="mt-2 text-2xl font-semibold text-zinc-900">{ALL_FONTS.length} Fonts</div>
             </div>
           </section>
 
-          {/* Templates */}
           <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-700">Start from a template</h2>
-            </div>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">Start from a template</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {TEMPLATES.map((tpl) => (
                 <button
                   key={tpl.name}
                   onClick={() => handleCreate(tpl.name === "Blank Document" ? "Untitled Document" : tpl.name, tpl.html)}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
+                  className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-left transition hover:border-zinc-400"
                 >
-                  <div className={`flex h-24 w-full flex-col justify-center gap-2 border-b p-4 ${tpl.accent}`}>
+                  <div className={`flex h-20 w-full flex-col justify-center gap-2 border-b p-4 ${tpl.accent}`}>
                     {tpl.lines.map((cls, i) => (
-                      <div key={i} className={`h-2 rounded-full ${cls}`} />
+                      <div key={i} className={`h-1.5 rounded-full ${cls}`} />
                     ))}
                   </div>
-                  <div className="p-4">
-                    <div className="text-sm font-semibold text-slate-900 group-hover:text-blue-600">{tpl.name}</div>
-                    <div className="mt-0.5 text-xs text-slate-500">{tpl.subtitle}</div>
+                  <div className="p-3.5">
+                    <div className="text-sm font-medium text-zinc-900">{tpl.name}</div>
+                    <div className="mt-0.5 text-xs text-zinc-500">{tpl.subtitle}</div>
                   </div>
                 </button>
               ))}
             </div>
           </section>
 
-          {/* Documents list */}
           <section>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-700">Your documents ({filtered.length})</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Your documents ({filtered.length})</h2>
               <div className="flex items-center gap-2">
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as "updated" | "title")}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 outline-none"
+                <button
+                  onClick={() => setSortBy((s) => (s === "updated" ? "title" : "updated"))}
+                  className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
                 >
-                  <option value="updated">Sort: Last modified</option>
-                  <option value="title">Sort: Title (A–Z)</option>
-                </select>
-                <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">
+                  Sort: {sortBy === "updated" ? "Last modified" : "Title (A–Z)"}
+                </button>
+                <div className="flex rounded-lg border border-zinc-200 bg-white p-0.5">
                   <button
                     onClick={() => setViewMode("grid")}
-                    className={`rounded-md p-1.5 ${viewMode === "grid" ? "bg-slate-100 text-blue-600" : "text-slate-400"}`}
+                    className={`rounded p-1 ${viewMode === "grid" ? "bg-zinc-100 text-zinc-900" : "text-zinc-400"}`}
                   >
                     <LayoutGrid className="h-3.5 w-3.5" />
                   </button>
                   <button
                     onClick={() => setViewMode("list")}
-                    className={`rounded-md p-1.5 ${viewMode === "list" ? "bg-slate-100 text-blue-600" : "text-slate-400"}`}
+                    className={`rounded p-1 ${viewMode === "list" ? "bg-zinc-100 text-zinc-900" : "text-zinc-400"}`}
                   >
                     <List className="h-3.5 w-3.5" />
                   </button>
@@ -278,7 +280,7 @@ export default function DashboardClient() {
             </div>
 
             {filtered.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-500">
+              <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-12 text-center text-sm text-zinc-500">
                 No documents match your search. Create one using a template above.
               </div>
             ) : viewMode === "grid" ? (
@@ -288,33 +290,33 @@ export default function DashboardClient() {
                   return (
                     <div
                       key={doc.id}
-                      className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
+                      className="group flex flex-col justify-between rounded-xl border border-zinc-200 bg-white p-5 transition hover:border-zinc-400"
                     >
                       <button onClick={() => router.push(`/doc/${doc.id}`)} className="text-left">
-                        <div className="flex items-center gap-2 text-blue-600">
-                          <FileText className="h-4 w-4 shrink-0" />
-                          <span className="truncate font-semibold text-slate-900">{doc.title}</span>
+                        <div className="flex items-center gap-2 text-zinc-900">
+                          <FileText className="h-4 w-4 shrink-0 text-blue-600" />
+                          <span className="truncate font-medium">{doc.title}</span>
                         </div>
-                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-500">
                           {preview || "Empty document"}
                         </p>
                       </button>
 
-                      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                        <span className="text-[11px] text-slate-400">
+                      <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-3">
+                        <span className="text-[11px] text-zinc-400">
                           {new Date(doc.updatedAt).toLocaleDateString()}
                         </span>
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => handleDuplicate(doc)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                            className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
                             title="Duplicate"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(doc.id)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            className="rounded p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
                             title="Delete"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -326,35 +328,35 @@ export default function DashboardClient() {
                 })}
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
+                  <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-500">
                     <tr>
-                      <th className="px-4 py-3 font-medium">Title</th>
-                      <th className="px-4 py-3 font-medium">Words</th>
-                      <th className="px-4 py-3 font-medium">Updated</th>
-                      <th className="px-4 py-3 text-right font-medium">Actions</th>
+                      <th className="px-4 py-2.5 font-medium">Title</th>
+                      <th className="px-4 py-2.5 font-medium">Words</th>
+                      <th className="px-4 py-2.5 font-medium">Updated</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-zinc-100">
                     {filtered.map((doc) => (
-                      <tr key={doc.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3">
-                          <button onClick={() => router.push(`/doc/${doc.id}`)} className="font-semibold text-slate-900 hover:text-blue-600">
+                      <tr key={doc.id} className="hover:bg-zinc-50">
+                        <td className="px-4 py-2.5">
+                          <button onClick={() => router.push(`/doc/${doc.id}`)} className="font-medium text-zinc-900 hover:text-blue-600">
                             {doc.title}
                           </button>
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-500">
+                        <td className="px-4 py-2.5 text-xs text-zinc-500">
                           {countWords(doc.contentHtml.replace(/<[^>]+>/g, " "))}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-500">
+                        <td className="px-4 py-2.5 text-xs text-zinc-500">
                           {new Date(doc.updatedAt).toLocaleString()}
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <button onClick={() => handleDuplicate(doc)} className="mr-1 rounded p-1 text-slate-400 hover:text-blue-600">
+                        <td className="px-4 py-2.5 text-right">
+                          <button onClick={() => handleDuplicate(doc)} className="mr-1 rounded p-1 text-zinc-400 hover:text-zinc-900">
                             <Copy className="h-4 w-4" />
                           </button>
-                          <button onClick={() => handleDelete(doc.id)} className="rounded p-1 text-slate-400 hover:text-rose-600">
+                          <button onClick={() => handleDelete(doc.id)} className="rounded p-1 text-zinc-400 hover:text-rose-600">
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </td>
