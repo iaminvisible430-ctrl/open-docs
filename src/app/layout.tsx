@@ -2,15 +2,22 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "OpenDocs — Open-Source Rich Text Studio & MCP Server",
+  title: "OpenDocs — Document Studio",
   description:
-    "Google Docs–style web editor with 110+ English & Bengali Google Fonts, SolaimanLipi, Markdown, tables, shapes, charts, infographics, DOCX/PDF export, and zero-OAuth /mcp.",
+    "Open-source word processor with 120+ English & Bengali fonts (including SolaimanLipi), live KaTeX LaTeX math equations, Markdown shortcuts, DOCX/PDF export, and zero-OAuth /mcp.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="antialiased min-h-screen bg-canvas text-ink">{children}</body>
+      <head>
+        <link
+          rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css"
+          crossOrigin="anonymous"
+        />
+      </head>
+      <body className="antialiased min-h-screen bg-[#f4f5f7] text-[#18181b]">{children}</body>
     </html>
   );
 }
