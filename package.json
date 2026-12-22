@@ -1,7 +1,7 @@
 {
   "name": "open-docs",
   "version": "1.0.0",
-  "description": "Free, open-source Google Docs–style rich text editor with 110+ English & Bengali Google Fonts, SolaimanLipi, auto-Markdown, shapes, charts, infographics, DOCX/PDF export, and a zero-auth remote MCP server at /mcp.",
+  "description": "Free, open-source Google Docs–style rich text editor with 110+ English & Bengali Google Fonts, SolaimanLipi, auto-Markdown, shapes, charts, infographics, DOCX/PDF export, and a zero-OAuth remote MCP server at /mcp.",
   "private": false,
   "license": "MIT",
   "scripts": {
@@ -36,9 +36,9 @@
     "docx": "^9.1.1",
     "lucide-react": "^0.475.0",
     "nanoid": "^5.1.0",
-    "next": "15.1.7",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "next": "15.5.31",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1",
     "recharts": "^2.15.1",
     "tailwind-merge": "^3.0.1",
     "turndown": "^7.2.0",
